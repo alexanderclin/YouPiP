@@ -39,8 +39,13 @@ the frames themselves before they reach the PiP layer.
    `captions` `YTIntervalTree` into an immutable list of
    `(startTime, endTime, text)` from `MLCaption` / `MLCaptionSegment`. The
    snapshot refreshes throttled from `viewDidLayoutSubviews` and from a
-   0.25 s timer while PiP is active. A scan of the caption view's `UILabel`s
-   is kept as a fresh-only (< 1 s) fallback, in case a frame's presentation
+   0.25 s timer while PiP is active. Two defensive, KVC-only fallbacks
+   (both from the YouTube 15.x class dump, absent from the current
+   `YouTubeHeader`, unverified on 21.x) are also read: `_captionsHidden`
+   clears the snapshot when YouTube says captions are hidden, and
+   `_visibleCaptions` — the set YouTube itself computed as visible — is
+   preferred as the fallback text. A scan of the caption view's `UILabel`s
+   is kept as a last-resort fallback, in case a frame's presentation
    timestamp does not line up with caption start/end times on a given
    YouTube version, after a seek, or at a live edge.
 2. **PiP-active tracking.** Set from `AVPictureInPictureController`
@@ -72,6 +77,17 @@ the frames themselves before they reach the PiP layer.
   and nothing is burned in.
 - Copying and blending a frame costs CPU. It only happens while PiP is
   active and a caption is on screen; uncaptioned frames are untouched.
+- **Two runtime unknowns that can make the hook silently do nothing:**
+  `AVSampleBufferDisplayLayer -enqueueSampleBuffer:` is deprecated in
+  favour of the layer's `sampleBufferRenderer`; if the installed YouTube
+  enqueues via the renderer (or via `HAMSBDLSampleBufferRenderingView
+  -enqueueSampleBuffer:` / `frameSource:didProduceSampleBuffer:` with a
+  `HAMSampleBuffer` wrapper, the choke point in the 15.x dump), this
+  hook never fires and captions never appear, with no crash. That is
+  the first thing to check on device if the feature is inert. The
+  replacement buffer is IOSurface-backed and carries the source pixel
+  buffer's colour attachments, but HDR colour handling is still
+  untested (see 10-bit note above).
 
 ## Settings
 

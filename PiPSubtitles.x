@@ -129,6 +129,23 @@ static void PiPSub_RefreshSnapshot(void) {
     if (!vc) return;
     MLFormat3Captions *captions = nil;
     @try { captions = [vc valueForKey:@"_currentCaptions"]; } @catch (id ex) { captions = nil; }
+    // Defensive enabled check (KVC-only in the 15.x class dump, absent
+    // from the current PoomSmart header — unverified on YouTube 21.x):
+    // if YouTube itself says captions are hidden, do not burn anything,
+    // even if a stale _currentCaptions object is still populated.
+    BOOL captionsHidden = NO;
+    @try {
+        id hiddenValue = [vc valueForKey:@"_captionsHidden"];
+        if ([hiddenValue isKindOfClass:[NSNumber class]]) captionsHidden = [hiddenValue boolValue];
+    } @catch (id ex) { captionsHidden = NO; }
+    if (captionsHidden) {
+        @synchronized (PiPSub_Lock) {
+            PiPSub_Snapshot = @[];
+            PiPSub_FallbackText = nil;
+            PiPSub_LastRefresh = [NSDate timeIntervalSinceReferenceDate];
+        }
+        return;
+    }
     NSMutableArray<NSDictionary *> *snapshot = [NSMutableArray array];
     if (captions) {
         YTIntervalTree *tree = nil;
@@ -156,10 +173,30 @@ static void PiPSub_RefreshSnapshot(void) {
     }];
     NSString *labelText = nil;
     @try { labelText = PiPSub_ScanLabelText([vc view], 0); } @catch (id ex) { labelText = nil; }
+    // _visibleCaptions is the set YouTube itself computed as visible at the
+    // current media time (15.x dump only; unverified on 21.x). When present
+    // it is timing-correct by construction, so prefer it over the label scan.
+    NSString *visibleText = nil;
+    @try {
+        NSSet *visible = [vc valueForKey:@"_visibleCaptions"];
+        if ([visible isKindOfClass:[NSSet class]] && visible.count > 0) {
+            NSMutableString *joined = [NSMutableString string];
+            for (id item in visible) {
+                NSString *piece = nil;
+                @try { piece = PiPSub_JoinSegments([(MLCaption *)item segments]); } @catch (id ex) { piece = nil; }
+                if (piece.length > 0) {
+                    if (joined.length > 0) [joined appendString:@" "];
+                    [joined appendString:piece];
+                }
+            }
+            if (joined.length > 0) visibleText = [joined copy];
+        }
+    } @catch (id ex) { visibleText = nil; }
     @synchronized (PiPSub_Lock) {
         PiPSub_Snapshot = [snapshot copy];
-        if (labelText.length > 0) {
-            PiPSub_FallbackText = labelText;
+        NSString *fallback = visibleText.length > 0 ? visibleText : labelText;
+        if (fallback.length > 0) {
+            PiPSub_FallbackText = fallback;
             PiPSub_FallbackAt = [NSDate timeIntervalSinceReferenceDate];
         }
         PiPSub_LastRefresh = [NSDate timeIntervalSinceReferenceDate];
@@ -395,8 +432,25 @@ static CMSampleBufferRef PiPSub_BurnCaption(CMSampleBufferRef sampleBuffer) {
     if (!isNV12 && !isBGRA) return NULL; // 10-bit/HDR and anything else: pass through.
 
     CVPixelBufferRef newBuffer = NULL;
-    OSStatus status = CVPixelBufferCreate(kCFAllocatorDefault, width, height, pixelFormat, NULL, &newBuffer);
+    // IOSurface-backed: AVSampleBufferDisplayLayer expects buffers that
+    // wrap an IOSurface; a plain CVPixelBufferCreate with NULL attributes
+    // may be rejected or copied. Also propagate the source pixel-buffer
+    // attachments (YCbCr matrix / transfer / primaries / range) so colours
+    // do not shift on the copy.
+    CFMutableDictionaryRef pbAttrs = CFDictionaryCreateMutable(kCFAllocatorDefault, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    CFDictionaryRef emptyDict = CFDictionaryCreate(kCFAllocatorDefault, NULL, NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    if (pbAttrs && emptyDict) CFDictionarySetValue(pbAttrs, kCVPixelBufferIOSurfacePropertiesKey, emptyDict);
+    if (emptyDict) CFRelease(emptyDict);
+    OSStatus status = CVPixelBufferCreate(kCFAllocatorDefault, width, height, pixelFormat, pbAttrs, &newBuffer);
+    if (pbAttrs) CFRelease(pbAttrs);
     if (status != kCVReturnSuccess || !newBuffer) return NULL;
+    @try {
+        CFDictionaryRef pbAttachments = CVBufferCopyAttachments(imageBuffer, kCVAttachmentMode_ShouldPropagate);
+        if (pbAttachments) {
+            CVBufferSetAttachments(newBuffer, pbAttachments, kCVAttachmentMode_ShouldPropagate);
+            CFRelease(pbAttachments);
+        }
+    } @catch (id ex) { /* pixel-buffer attachments are best-effort */ }
 
     size_t stripH = 0;
     const uint8_t *overlay = NULL;
