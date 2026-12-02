@@ -1,5 +1,11 @@
 # YouPiP
 
+> **Fork note:** this fork (`alexanderclin/YouPiP`, branch
+> `feature/pip-subtitles`) adds burn-in subtitles to the PiP window. See
+> [`SUBTITLES.md`](SUBTITLES.md) — implemented, **not yet tested on
+> device**. Upstream behaviour is unchanged when the toggle is off, when
+> PiP is not active, or when a frame cannot be composited safely.
+
 This tweak enables native Picture-in-Picture feature for videos in iOS YouTube app, including the dedicated PiP button if preferred.
 
 You can activate PiP by playing the video and dismissing the app, or tapping PiP button in video tab bar or control overlay.

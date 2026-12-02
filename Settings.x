@@ -22,6 +22,7 @@ extern BOOL UseAllPiPMethod();
 extern BOOL NoMiniPlayerPiP();
 extern BOOL LegacyPiP();
 extern BOOL NonBackgroundable();
+extern BOOL PiPSubtitlesEnabled();
 
 extern NSBundle *YouPiPBundle();
 
@@ -110,6 +111,16 @@ extern NSBundle *YouPiPBundle();
         }
         settingItemId:0];
     [sectionItems addObject:miniPlayer];
+    YTSettingsSectionItem *pipSubtitles = [%c(YTSettingsSectionItem) switchItemWithTitle:LOC(@"PIP_SUBTITLES")
+        titleDescription:LOC(@"PIP_SUBTITLES_DESC")
+        accessibilityIdentifier:nil
+        switchOn:PiPSubtitlesEnabled()
+        switchBlock:^BOOL (YTSettingsCell *cell, BOOL enabled) {
+            [[NSUserDefaults standardUserDefaults] setBool:enabled forKey:PiPSubtitlesKey];
+            return YES;
+        }
+        settingItemId:0];
+    [sectionItems addObject:pipSubtitles];
     if (IS_IOS_OR_NEWER(iOS_14_0)) {
         YTSettingsSectionItem *legacyPiP = [%c(YTSettingsSectionItem) switchItemWithTitle:LOC(@"LEGACY_PIP")
             titleDescription:LOC(@"LEGACY_PIP_DESC")

@@ -21,5 +21,8 @@
 "NON_BACKGROUNDABLE_PIP" = "Non-backgroundable PiP";
 "NON_BACKGROUNDABLE_PIP_DESC" = "Enable PiP for non-backgroundable video.";
 
+"PIP_SUBTITLES" = "Show subtitles in PiP";
+"PIP_SUBTITLES_DESC" = "Burn the selected captions into PiP frames. Only the modern (non-Legacy) PiP path. Untested — see SUBTITLES.md.";
+
 // Overlay
 "POSITION" = "PiP button position";
