@@ -290,7 +290,7 @@ static const uint8_t *PiPSub_OverlayForText(NSString *text, size_t frameW, size_
     uint8_t *rgba = calloc(stripW * stripH, 4);
     if (!rgba) return NULL;
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
-    CGContextRef ctx = CGBitmapContextCreate(rgba, stripW, stripH, 8, stripW * 4, cs, kCGImageAlphaPremultipliedLast);
+    CGContextRef ctx = CGBitmapContextCreate(rgba, stripW, stripH, 8, stripW * 4, cs, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
     CGColorSpaceRelease(cs);
     if (!ctx) { free(rgba); return NULL; }
 
